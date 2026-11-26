@@ -59,14 +59,27 @@ private Q_SLOTS:
         QVERIFY(!UsageBackend::isTrustedExecutable(path));
     }
 
+    void readsAndForgetsAnEndToEndReply_data()
+    {
+        QTest::addColumn<bool>("useLauncher");
+        QTest::newRow("executable") << false;
+        QTest::newRow("symlink-launcher") << true;
+    }
+
     void readsAndForgetsAnEndToEndReply()
     {
+        QFETCH(bool, useLauncher);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString path = directory.filePath(QStringLiteral("codex"));
-        QFile file(path);
+        QFile file(useLauncher ? directory.filePath(QStringLiteral("launcher")) : path);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(R"(#!/bin/sh
+case "$0" in
+    */codex) ;;
+    *) exit 1 ;;
+esac
+trap '' TERM
 while IFS= read -r line; do
     case "$line" in
         *account/rateLimits/read*)
@@ -74,9 +87,12 @@ while IFS= read -r line; do
             ;;
     esac
 done
+printf '%s\n' closed > "$0.finished"
 )");
         file.close();
         QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        if (useLauncher)
+            QVERIFY(QFile::link(file.fileName(), path));
 
         const QByteArray oldPath = qgetenv("PATH");
         qputenv("PATH", directory.path().toUtf8());
@@ -84,6 +100,8 @@ done
         UsageBackend backend;
         backend.setEnabled(true);
         QTRY_VERIFY_WITH_TIMEOUT(backend.hasReading(), 3000);
+        QVERIFY(!backend.busy());
+        QVERIFY(QFile::exists(path + QStringLiteral(".finished")));
         QCOMPARE(backend.percent(), 63);
         QCOMPARE(backend.status(), QStringLiteral("Up to date"));
 
@@ -210,6 +228,11 @@ done
         QVERIFY(cli->csrfToken.isEmpty());
         QCOMPARE(cli->hubPort, 44385);
 
+        const auto cliWithToken = AntigravityBackend::parseCommandLine(
+            {"/home/u/.gemini/bin/agy", "--hub", "--hub-port=44385", "--csrf_token=test-token"});
+        QVERIFY(cliWithToken.has_value());
+        QCOMPARE(cliWithToken->csrfToken, QStringLiteral("test-token"));
+
         QVERIFY(!AntigravityBackend::parseCommandLine({"/home/u/.local/bin/agy", "--print", "hi"}));
         QVERIFY(!AntigravityBackend::parseCommandLine({"/usr/bin/other", "--hub", "--hub-port=1"}));
         QVERIFY(!AntigravityBackend::parseCommandLine({}));
@@ -222,6 +245,18 @@ done
             "\"csrfToken\":\"d4bd9204-bf02-4111-b1fe-71f0d0d921d0\",\"devMode\":false};</script></html>");
         QCOMPARE(AntigravityBackend::hubCsrfToken(page), QStringLiteral("d4bd9204-bf02-4111-b1fe-71f0d0d921d0"));
         QVERIFY(AntigravityBackend::hubCsrfToken(QByteArrayLiteral("<html></html>")).isEmpty());
+    }
+
+    void extractsAntigravityEnvironmentToken()
+    {
+        const QByteArray environment = QByteArrayLiteral(
+            "OTHER=unrelated\0ANTIGRAVITY_SERVER_CSRF_TOKEN=test-token\0AFTER=value\0");
+        QCOMPARE(AntigravityBackend::environmentCsrfToken(environment), QStringLiteral("test-token"));
+        QVERIFY(AntigravityBackend::environmentCsrfToken(QByteArrayLiteral(
+            "OTHER=ANTIGRAVITY_SERVER_CSRF_TOKEN=wrong\0")).isEmpty());
+        QVERIFY(AntigravityBackend::environmentCsrfToken(QByteArrayLiteral(
+            "ANTIGRAVITY_SERVER_CSRF_TOKEN=\0")).isEmpty());
+        QVERIFY(AntigravityBackend::environmentCsrfToken({}).isEmpty());
     }
 
     void parsesAntigravityLsofPorts()

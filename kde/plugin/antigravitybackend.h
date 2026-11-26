@@ -32,9 +32,9 @@ public:
     struct Endpoint {
         int pid = 0;
         // Antigravity's IDE spawns `language_server --csrf_token <t>`. Its CLI
-        // and VS Code extension spawn `agy --hub --hub-port=<n>` instead and
-        // keep the token off the command line; the hub serves it to its own
-        // web UI, so it is fetched from there before the ports are probed.
+        // and VS Code extension spawn `agy --hub --hub-port=<n>` instead.
+        // New versions pass the token in ANTIGRAVITY_SERVER_CSRF_TOKEN;
+        // older hubs also expose it in their web UI's page configuration.
         QString csrfToken;
         int hubPort = 0;
         QList<int> ports;
@@ -57,6 +57,7 @@ public:
 
     // Public for testability
     static std::optional<Endpoint> parseCommandLine(const QByteArrayList &args);
+    static QString environmentCsrfToken(const QByteArray &environment);
     static QString hubCsrfToken(const QByteArray &page);
     static QList<int> parsePorts(const QString &lsofOutput);
     static QVariantList parseQuotaSummary(const QByteArray &data);

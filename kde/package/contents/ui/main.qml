@@ -42,6 +42,10 @@ PlasmoidItem {
                         + "\n" + providerSummary(i18n("Claude"), claudeBackend)
                         + "\n" + providerSummary(i18n("Codex"), codexBackend)
 
+    switchWidth: Kirigami.Units.gridUnit * 18
+    switchHeight: Kirigami.Units.gridUnit * 10
+    preferredRepresentation: compactRepresentation
+
     compactRepresentation: Item {
         implicitWidth: Math.max(Kirigami.Units.gridUnit * 2,
                                 antigravityRing.visible ? antigravityRing.implicitWidth : 0,

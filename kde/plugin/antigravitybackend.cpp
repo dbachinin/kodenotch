@@ -133,6 +133,16 @@ QString AntigravityBackend::hubCsrfToken(const QByteArray &page)
     return pattern.match(QString::fromUtf8(page)).captured(1);
 }
 
+QString AntigravityBackend::environmentCsrfToken(const QByteArray &environment)
+{
+    const QByteArray prefix = QByteArrayLiteral("ANTIGRAVITY_SERVER_CSRF_TOKEN=");
+    for (const QByteArray &entry : environment.split('\0')) {
+        if (entry.startsWith(prefix))
+            return QString::fromUtf8(entry.mid(prefix.size()));
+    }
+    return {};
+}
+
 void AntigravityBackend::probeNextPort()
 {
     if (!m_enabled) {
@@ -345,6 +355,8 @@ std::optional<AntigravityBackend::Endpoint> AntigravityBackend::parseCommandLine
                 || (QFileInfo(arg).fileName() == QStringLiteral("agy") && args.contains(QByteArrayLiteral("--hub")));
         else if (arg == QStringLiteral("--csrf_token") && i + 1 < args.size())
             ep.csrfToken = QString::fromUtf8(args[i + 1]);
+        else if (arg.startsWith(QStringLiteral("--csrf_token=")))
+            ep.csrfToken = arg.mid(13);
         else if (arg.startsWith(QStringLiteral("--hub-port=")))
             ep.hubPort = arg.mid(11).toInt();
         else if (arg == QStringLiteral("--hub-port") && i + 1 < args.size())
@@ -372,6 +384,12 @@ std::optional<AntigravityBackend::Endpoint> AntigravityBackend::discoverEndpoint
         auto ep = parseCommandLine(cmdlineFile.readAll().split('\0'));
         if (!ep)
             continue;
+
+        if (ep->csrfToken.isEmpty()) {
+            QFile environmentFile(procDir.filePath(entry + QStringLiteral("/environ")));
+            if (environmentFile.open(QIODevice::ReadOnly))
+                ep->csrfToken = environmentCsrfToken(environmentFile.readAll());
+        }
 
         ep->pid = pid;
         ep->ports = portResolver ? portResolver(pid) : listeningPortsOfPid(pid);

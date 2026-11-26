@@ -222,7 +222,8 @@ QString UsageBackend::findCodex(const QString &home, const QStringList &executab
 {
     const auto trusted = [](const QString &candidate) {
         const QString canonical = QFileInfo(candidate).canonicalFilePath();
-        return isTrustedExecutable(canonical) ? canonical : QString{};
+        // Launchers such as Snap dispatch by the original executable name.
+        return isTrustedExecutable(canonical) ? candidate : QString{};
     };
 
     QString executable = QStandardPaths::findExecutable(QStringLiteral("codex"), executablePaths);
@@ -282,6 +283,7 @@ void UsageBackend::stopProcess()
 {
     if (m_process.state() == QProcess::NotRunning)
         return;
+    m_process.closeWriteChannel();
     m_process.terminate();
     if (!m_process.waitForFinished(250)) {
         m_process.kill();
